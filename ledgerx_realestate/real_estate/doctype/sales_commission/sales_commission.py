@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, nowdate
 
+from ledgerx.shared import need_status
 from ledgerx_realestate.engine import accounting, logic
 
 
@@ -19,8 +20,8 @@ class SalesCommission(Document):
 	def pay(self):
 		"""A broker is invoiced through his supplier account (a purchase invoice to pay); a salesman goes to payroll as an additional salary."""
 		self.check_permission("write")
-		if self.status not in ("Pending", "Due"):
-			frappe.throw(_("The commission is {0}").format(_(self.status)))
+		# the stored status is read under a row lock: a second click or a retry waits, then sees "Invoiced" and stops
+		need_status(self, "Pending", "Due", message=_("The commission is {0}"))
 		if self.status == "Pending" and not frappe.flags.in_test:
 			frappe.msgprint(_("The customer has not yet paid the share that makes this commission due"), indicator="orange")
 		s = accounting.settings()

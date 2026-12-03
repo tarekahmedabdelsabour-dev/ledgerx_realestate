@@ -126,3 +126,9 @@ def test_arabic_csv_keeps_placeholders_and_has_no_duplicates():
 			assert row[0] not in seen, f"{p}: duplicate key {row[0][:40]!r}"
 			seen.add(row[0])
 			assert sorted(re.findall(r"\{\d*\}", row[0])) == sorted(re.findall(r"\{\d*\}", row[1])), f"{p}: placeholder mismatch in {row[0][:40]!r}"
+
+
+def test_commission_pay_locks_the_row_before_paying():
+	src = open(os.path.join(PKG, "real_estate", "doctype", "sales_commission", "sales_commission.py"), encoding="utf-8").read()
+	pay = src[src.index("def pay("):]
+	assert "need_status(self" in pay.split("accounting.settings()")[0], "pay() must call need_status (row lock) before creating the invoice or salary"
