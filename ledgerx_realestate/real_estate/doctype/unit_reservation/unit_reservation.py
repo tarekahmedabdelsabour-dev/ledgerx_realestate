@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_days, flt, getdate, nowdate
 
+from ledgerx.shared import need_status
 from ledgerx_realestate.engine import accounting
 
 
@@ -23,8 +24,8 @@ class UnitReservation(Document):
 	def receive_deposit(self, mode_of_payment, amount, reference=None):
 		"""The deposit stays as the customer's advance: the contract invoice uses it."""
 		self.check_permission("write")
-		if self.status != "Active":
-			frappe.throw(_("The reservation is {0}").format(_(self.status)))
+		need_status(self, "Active", message=_("The reservation is {0}"))
+		accounting.lock_row(self, "deposit_entry")
 		if self.deposit_entry:
 			frappe.throw(_("The deposit is already received"))
 		pe = accounting.payment(self.customer, amount, accounting.money_account(mode_of_payment), remarks=_("Reservation deposit - {0}").format(self.unit),
@@ -41,8 +42,7 @@ class UnitReservation(Document):
 	def cancel_reservation(self, refund_mode=None):
 		"""Frees the unit. With a mode of payment the deposit is given back; without, it stays as the customer's credit."""
 		self.check_permission("write")
-		if self.status != "Active":
-			frappe.throw(_("The reservation is {0}").format(_(self.status)))
+		need_status(self, "Active", message=_("The reservation is {0}"))
 		if refund_mode and self.deposit_entry:
 			accounting.payment(self.customer, self.deposit, accounting.money_account(refund_mode), remarks=_("Deposit refund - {0}").format(self.name), refund=True)
 		self._free("Cancelled")

@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, getdate, nowdate
 
+from ledgerx.shared import need_status
 from ledgerx_realestate.engine import accounting, logic
 
 
@@ -18,8 +19,7 @@ class PropertyRentalContract(Document):
 	@frappe.whitelist(methods=["POST"])
 	def activate(self):
 		self.check_permission("write")
-		if self.status != "Draft":
-			frappe.throw(_("The lease is {0}").format(_(self.status)))
+		need_status(self, "Draft", message=_("The lease is {0}"))
 		if frappe.db.get_value("Property Unit", self.unit, "status") in ("Rented", "Contracted", "Reserved", "Blocked"):
 			frappe.throw(_("The unit is not free to rent"))
 		self.db_set("status", "Active")
@@ -28,6 +28,7 @@ class PropertyRentalContract(Document):
 	@frappe.whitelist(methods=["POST"])
 	def receive_deposit(self, mode_of_payment, reference=None):
 		self.check_permission("write")
+		accounting.lock_row(self, "deposit_entry")
 		if self.deposit_entry or flt(self.security_deposit) <= 0:
 			frappe.throw(_("There is no deposit to receive"))
 		pe = accounting.payment(self.tenant, self.security_deposit, accounting.money_account(mode_of_payment), remarks=_("Security deposit - {0}").format(self.unit),
@@ -39,6 +40,7 @@ class PropertyRentalContract(Document):
 	def bill_due(self):
 		"""Invoices every month that has started and was not billed yet. Safe to run again: it never bills a month twice."""
 		self.check_permission("write")
+		accounting.lock_row(self, "status", "last_billed")
 		if self.status != "Active":
 			return 0
 		s = accounting.settings()
@@ -62,16 +64,14 @@ class PropertyRentalContract(Document):
 	@frappe.whitelist(methods=["POST"])
 	def end_lease(self):
 		self.check_permission("write")
-		if self.status != "Active":
-			frappe.throw(_("The lease is {0}").format(_(self.status)))
+		need_status(self, "Active", message=_("The lease is {0}"))
 		self.db_set("status", "Ended")
 		self._free_unit()
 
 	@frappe.whitelist(methods=["POST"])
 	def renew(self, new_end, new_rent=None):
 		self.check_permission("write")
-		if self.status != "Active":
-			frappe.throw(_("The lease is {0}").format(_(self.status)))
+		need_status(self, "Active", message=_("The lease is {0}"))
 		if getdate(new_end) <= getdate(self.end_date):
 			frappe.throw(_("The new end date must be after the current one"))
 		self.db_set("end_date", new_end)

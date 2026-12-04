@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from ledgerx.shared import need_status
 from ledgerx_realestate.engine import accounting
 
 
@@ -18,23 +19,21 @@ class ConstructionContract(Document):
 	@frappe.whitelist(methods=["POST"])
 	def activate(self):
 		self.check_permission("write")
-		if self.status != "Draft":
-			frappe.throw(_("The contract is {0}").format(_(self.status)))
+		need_status(self, "Draft", message=_("The contract is {0}"))
 		self.db_set("status", "Active")
 
 	@frappe.whitelist(methods=["POST"])
 	def complete(self):
 		self.check_permission("write")
-		if self.status != "Active":
-			frappe.throw(_("The contract is {0}").format(_(self.status)))
+		need_status(self, "Active", message=_("The contract is {0}"))
 		self.db_set("status", "Completed")
 
 	@frappe.whitelist(methods=["POST"])
 	def pay_advance(self, mode_of_payment, amount):
 		"""An advance to the contractor: recovered from his next claims by the percentage set on the contract."""
 		self.check_permission("write")
-		if self.status != "Active":
-			frappe.throw(_("The contract is {0}").format(_(self.status)))
+		need_status(self, "Active", message=_("The contract is {0}"))
+		accounting.lock_row(self, "advance_paid")
 		amount = flt(amount)
 		if amount <= 0:
 			frappe.throw(_("Enter the advance amount"))

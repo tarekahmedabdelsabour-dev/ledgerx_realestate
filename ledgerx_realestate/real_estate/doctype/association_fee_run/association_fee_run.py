@@ -2,6 +2,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from ledgerx.shared import need_status
 from ledgerx_realestate.engine import accounting, logic
 
 
@@ -14,8 +15,7 @@ class AssociationFeeRun(Document):
 	def generate(self):
 		"""One invoice to the owner of every delivered unit of the association."""
 		self.check_permission("write")
-		if self.status != "Draft":
-			frappe.throw(_("The run is {0}").format(_(self.status)))
+		need_status(self, "Draft", message=_("The run is {0}"))
 		a = frappe.get_doc("Owners Association", self.association)
 		if not a.active:
 			frappe.throw(_("The association is not active"))

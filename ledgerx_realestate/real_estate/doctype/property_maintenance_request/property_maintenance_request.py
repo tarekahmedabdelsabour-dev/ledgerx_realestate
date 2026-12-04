@@ -19,6 +19,7 @@ class PropertyMaintenanceRequest(Document):
 	def invoice_owner(self):
 		"""Bills the owner for work that is not covered by the warranty (or for the amount entered)."""
 		self.check_permission("write")
+		accounting.lock_row(self, "sales_invoice", "charge")
 		if flt(self.charge) <= 0:
 			frappe.throw(_("Enter the amount to charge"))
 		if self.sales_invoice:

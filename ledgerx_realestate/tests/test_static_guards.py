@@ -132,3 +132,29 @@ def test_commission_pay_locks_the_row_before_paying():
 	src = open(os.path.join(PKG, "real_estate", "doctype", "sales_commission", "sales_commission.py"), encoding="utf-8").read()
 	pay = src[src.index("def pay("):]
 	assert "need_status(self" in pay.split("accounting.settings()")[0], "pay() must call need_status (row lock) before creating the invoice or salary"
+
+
+LOCK_FREE_OK = {  # whitelisted methods that move no money and change no document twice-over (reason in brackets)
+	"set_blocked",  # [idempotent flag on the unit]
+	"apply",  # [Unit Price List: re-applying the same prices is harmless]
+}
+
+
+def test_every_whitelisted_doctype_method_locks_its_row():
+	"""A double click or a retry must not run a state change twice: each method locks the row first
+	(need_status / self._need / accounting.lock_row)."""
+	import glob
+
+	missing = []
+	for path in glob.glob(os.path.join(PKG, "real_estate", "doctype", "*", "*.py")):
+		src = open(path, encoding="utf-8").read()
+		tree = ast.parse(src)
+		for cls in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
+			for fn in cls.body:
+				if not isinstance(fn, ast.FunctionDef) or not any("whitelist" in ast.unparse(d) for d in fn.decorator_list):
+					continue
+				body = ast.get_source_segment(src, fn) or ""
+				if fn.name in LOCK_FREE_OK or any(k in body for k in ("need_status(", "self._need(", "lock_row(")):
+					continue
+				missing.append(f"{os.path.basename(path)}:{fn.name}")
+	assert not missing, "whitelisted methods without a row lock: " + ", ".join(missing)

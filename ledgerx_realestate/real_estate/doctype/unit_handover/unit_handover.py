@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt, getdate
 
+from ledgerx.shared import need_status
 from ledgerx_realestate.engine import accounting, logic
 
 DEFAULT_CHECKLIST = ("Doors and windows", "Electrical points and switches", "Plumbing and sanitary", "Walls and paint", "Floors and tiles", "Kitchen", "Air conditioning", "Meters")
@@ -28,8 +29,7 @@ class UnitHandover(Document):
 	def complete(self):
 		"""Hands the unit over: it becomes delivered, the warranty starts, and (by default) everything due must have been paid."""
 		self.check_permission("write")
-		if self.status != "Scheduled":
-			frappe.throw(_("The handover is {0}").format(_(self.status)))
+		need_status(self, "Scheduled", message=_("The handover is {0}"))
 		c = frappe.get_doc("Unit Contract", self.contract)
 		if accounting.settings().handover_needs_payment:
 			st = accounting.invoice_state(c.sales_invoice)
@@ -47,6 +47,5 @@ class UnitHandover(Document):
 	@frappe.whitelist(methods=["POST"])
 	def cancel_handover(self):
 		self.check_permission("write")
-		if self.status != "Scheduled":
-			frappe.throw(_("The handover is {0}").format(_(self.status)))
+		need_status(self, "Scheduled", message=_("The handover is {0}"))
 		self.db_set("status", "Cancelled")

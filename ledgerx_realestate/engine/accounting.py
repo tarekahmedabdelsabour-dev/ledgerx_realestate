@@ -110,3 +110,19 @@ def invoice_state(invoice):
 def collected_pct(invoice):
 	st = invoice_state(invoice)
 	return (st["total"] - st["outstanding"]) * 100 / st["total"] if st["total"] else 0
+
+
+def lock_row(doc, *fields):
+	"""Re-read `fields` of the stored row under a row lock and put them on `doc`.
+
+	Closes the double-click / retry race for checks that are not a status (deposit already received, month already
+	billed, advance paid so far): the second request waits for the first, then sees what it did.
+	"""
+	import frappe
+
+	if doc.is_new() or not doc.name:
+		return
+	row = frappe.db.get_value(doc.doctype, doc.name, list(fields), as_dict=True, for_update=True)
+	if row:
+		for f in fields:
+			doc.set(f, row[f])

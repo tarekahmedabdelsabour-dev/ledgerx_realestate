@@ -3,6 +3,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
+from ledgerx.shared import need_status
 from ledgerx_realestate.engine import accounting, logic
 
 
@@ -31,8 +32,7 @@ class ProgressClaim(Document):
 	def approve(self):
 		"""Posts the claim as a purchase invoice to the contractor: retention and penalties are deducted, the advance is set against it."""
 		self.check_permission("write")
-		if self.status != "Draft":
-			frappe.throw(_("The claim is {0}").format(_(self.status)))
+		need_status(self, "Draft", message=_("The claim is {0}"))
 		s = accounting.settings()
 		cc = accounting.cost_center_of(self.project)
 		cost = accounting.need(s, "construction_cost_account", "Construction Cost Account")
@@ -68,6 +68,5 @@ class ProgressClaim(Document):
 	@frappe.whitelist(methods=["POST"])
 	def cancel_draft(self):
 		self.check_permission("write")
-		if self.status != "Draft":
-			frappe.throw(_("The claim is {0}").format(_(self.status)))
+		need_status(self, "Draft", message=_("The claim is {0}"))
 		self.db_set("status", "Cancelled")
